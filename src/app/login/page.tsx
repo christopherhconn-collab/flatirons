@@ -4,8 +4,8 @@ import { redirect } from "next/navigation";
 
 import { LogoLockup } from "@/components/logo";
 import { PHONE, PHONE_HREF } from "@/lib/site";
-import { safeNextPath } from "@/lib/access";
-import { authEnabled, sessionEmail } from "@/lib/auth";
+import { isStaffPath, safeNextPath } from "@/lib/access";
+import { authEnabled, sessionEmail, staffGateState } from "@/lib/auth";
 import { sendMagicLink, signInWithGitHub } from "./actions";
 
 export const metadata: Metadata = {
@@ -23,11 +23,19 @@ const ERRORS: Record<string, string> = {
 };
 
 /**
- * The door to the customer portal.
+ * The door — to the customer portal and to the employee portal both.
  *
- * Customers get a magic link — they are homeowners mid-move, and a password
- * is a support call waiting to happen. Staff sign in with GitHub. Both come
- * back through /auth/callback and land on `next`.
+ * Everyone gets a magic link. Customers are homeowners mid-move and a
+ * password is a support call waiting to happen; employees are a four-person
+ * office with no appetite for another credential, and a link to a work
+ * address proves the same thing a password would. GitHub is kept as a second
+ * staff route for whoever already has an account. All of them come back
+ * through /auth/callback and land on `next`.
+ *
+ * One page, two sets of words: `next` says which side of the business is
+ * knocking, and an office manager bounced here from /office should not be
+ * told to use the email they booked with. The gate itself does not care —
+ * `requireStaffAccess` re-decides on the way back in.
  */
 export default async function LoginPage(props: PageProps<"/login">) {
   // With auth unconfigured the portal is open and this page has no job.
@@ -40,6 +48,13 @@ export default async function LoginPage(props: PageProps<"/login">) {
   const sent = typeof params.sent === "string" ? params.sent : null;
   const error =
     typeof params.error === "string" ? (ERRORS[params.error] ?? null) : null;
+  const staff = isStaffPath(next);
+
+  // Auth on with an empty STAFF_EMAILS admits nobody, and the refusal is a
+  // bare 404 on the far side. This is the only screen the locked-out
+  // employee reaches, so it is the only place the reason can be said.
+  const gate = staffGateState();
+  const locked = staff && gate.kind === "locked" ? gate.note : null;
 
   // Already signed in — nothing to do here. Wrong-account cases are handled
   // by the portal itself; re-signing-in requires signing out first.
@@ -51,15 +66,36 @@ export default async function LoginPage(props: PageProps<"/login">) {
         <div className="bg-ink px-[22px] pt-6 pb-7">
           <LogoLockup markWidth={28} wordSize={13} subSize={7} gap={9} tone="dark" />
           <h1 className="display text-paper mt-5 text-[28px] leading-[1.05]">
-            Sign in to your move
+            {staff ? "Sign in to the office" : "Sign in to your move"}
           </h1>
           <p className="text-cream-muted mt-2 text-[13.5px] leading-[1.55]">
-            We&rsquo;ll email you a sign-in link — no password to remember.
-            Use the same email you booked with.
+            {staff ? (
+              <>
+                Employees only. We&rsquo;ll email a sign-in link — no password
+                to remember. Use your Flatirons work address.
+              </>
+            ) : (
+              <>
+                We&rsquo;ll email you a sign-in link — no password to
+                remember. Use the same email you booked with.
+              </>
+            )}
           </p>
         </div>
 
         <div className="bg-paper px-[22px] py-6">
+          {locked && (
+            <p
+              role="alert"
+              className="border-line-strong bg-olive-tint text-ink mb-5 border p-3 text-[13.5px] leading-[1.5]"
+            >
+              <strong className="font-semibold">
+                Nobody can sign in yet.
+              </strong>{" "}
+              {locked}
+            </p>
+          )}
+
           {error && (
             <p
               role="alert"
@@ -117,8 +153,10 @@ export default async function LoginPage(props: PageProps<"/login">) {
 
               <div className="my-6 flex items-center gap-3">
                 <span className="bg-line h-px flex-1" />
+                {/* On the staff door the whole page is already staff, so the
+                    rule marks an alternative rather than an audience. */}
                 <span className="text-ink-quiet text-[10px] leading-none font-medium tracking-[0.2em] uppercase">
-                  Flatirons staff
+                  {staff ? "Or" : "Flatirons staff"}
                 </span>
                 <span className="bg-line h-px flex-1" />
               </div>
@@ -137,10 +175,19 @@ export default async function LoginPage(props: PageProps<"/login">) {
         </div>
 
         <p className="text-ink-muted mt-4 text-center text-[12.5px]">
-          Booked by phone and not sure which email we have?{" "}
-          <a href={PHONE_HREF} className="underline">
-            {PHONE}
-          </a>
+          {staff ? (
+            // A new hire's address has to be added to STAFF_EMAILS before the
+            // link admits them, and the link itself gives no hint of that: it
+            // arrives, it works, and the board 404s. Say where to go.
+            <>Link works but the board still says not found? Ask the owner to add your address to the staff list.</>
+          ) : (
+            <>
+              Booked by phone and not sure which email we have?{" "}
+              <a href={PHONE_HREF} className="underline">
+                {PHONE}
+              </a>
+            </>
+          )}
         </p>
       </div>
     </div>

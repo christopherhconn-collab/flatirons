@@ -29,7 +29,12 @@ import { notFound, redirect } from "next/navigation";
 
 import { createServerClient } from "@supabase/ssr";
 
-import { canOpenMove, parseStaffEmails } from "./access";
+import {
+  type StaffGate,
+  canOpenMove,
+  parseStaffEmails,
+  staffGate,
+} from "./access";
 import type { Job } from "./jobs";
 import { getJob } from "./store";
 
@@ -92,6 +97,18 @@ export function staffEmails(): ReadonlySet<string> {
 }
 
 /**
+ * Whether the employee gate is open, locked or ready — read from the
+ * environment and handed to `staffGate`, which holds the wording.
+ *
+ * The staff pages render the "open" case and /login renders the "locked"
+ * one, because those are the only places the person who needs to read each
+ * sentence can actually get to.
+ */
+export function staffGateState(): StaffGate {
+  return staffGate(authEnabled(), staffEmails().size);
+}
+
+/**
  * The gate on the staff surfaces — the dispatch board and the office
  * pipeline. Same contract as `requireMoveAccess`, applied to a whole page:
  *
@@ -100,13 +117,21 @@ export function staffEmails(): ReadonlySet<string> {
  *   Auth not configured  → open, prototype behavior (see header comment)
  *
  * Call it at the top of the page *and* of every staff Server Function.
+ *
+ * Returns the signed-in employee's email, or null when auth is unconfigured,
+ * so a page can name who is signed in without a second `getUser()` round
+ * trip. The office shares a front-desk machine; whose session is open is
+ * worth showing.
  */
-export async function requireStaffAccess(nextPath: string): Promise<void> {
-  if (!authEnabled()) return;
+export async function requireStaffAccess(
+  nextPath: string,
+): Promise<string | null> {
+  if (!authEnabled()) return null;
 
   const email = await sessionEmail();
   if (!email) redirect(`/login?next=${encodeURIComponent(nextPath)}`);
   if (!staffEmails().has(email.trim().toLowerCase())) notFound();
+  return email;
 }
 
 /**

@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { canOpenMove, parseStaffEmails, safeNextPath, sameEmail } from "./access";
+import {
+  canOpenMove,
+  isStaffPath,
+  parseStaffEmails,
+  safeNextPath,
+  sameEmail,
+  staffGate,
+} from "./access";
 
 describe("parseStaffEmails", () => {
   it("is empty when unset — unset must not mean everyone", () => {
@@ -61,5 +68,53 @@ describe("safeNextPath", () => {
     expect(safeNextPath("//evil.example/")).toBe("/");
     expect(safeNextPath("")).toBe("/");
     expect(safeNextPath(null)).toBe("/");
+  });
+});
+
+describe("isStaffPath", () => {
+  it("claims the employee surfaces and their children", () => {
+    expect(isStaffPath("/office")).toBe(true);
+    expect(isStaffPath("/office/new")).toBe(true);
+    expect(isStaffPath("/dispatch")).toBe(true);
+  });
+
+  it("ignores the query string the office board carries in its URL", () => {
+    // /office keeps its search and stage filter as GET params, so `next`
+    // arrives with them attached and a bare equality check would miss.
+    expect(isStaffPath("/office?stage=Booked&q=stoddard")).toBe(true);
+  });
+
+  it("does not match a customer path that merely starts the same way", () => {
+    expect(isStaffPath("/officer")).toBe(false);
+    expect(isStaffPath("/move/FM-8841")).toBe(false);
+    expect(isStaffPath("/")).toBe(false);
+  });
+});
+
+describe("staffGate", () => {
+  it("reports an unconfigured gate as open, not as ready", () => {
+    // The dangerous case: /office renders identically whether or not it is
+    // protected, so "no auth" has to be a state the board can show.
+    const gate = staffGate(false, 0);
+    expect(gate.kind).toBe("open");
+    expect(gate.kind === "open" && gate.note).toContain("no sign-in");
+  });
+
+  it("stays open when auth is off even with staff listed", () => {
+    // STAFF_EMAILS alone protects nothing — requireStaffAccess returns early
+    // without a Supabase project to hold the session.
+    expect(staffGate(false, 3).kind).toBe("open");
+  });
+
+  it("reports auth-on-but-nobody-listed as locked", () => {
+    // Switching auth on without STAFF_EMAILS locks the office out of its own
+    // board, and the refusal on the far side is a bare 404.
+    const gate = staffGate(true, 0);
+    expect(gate.kind).toBe("locked");
+    expect(gate.kind === "locked" && gate.note).toContain("STAFF_EMAILS");
+  });
+
+  it("is ready once auth is on and somebody is staff", () => {
+    expect(staffGate(true, 1)).toEqual({ kind: "ready" });
   });
 });

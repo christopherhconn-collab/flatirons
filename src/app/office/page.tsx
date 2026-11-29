@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 
 import { LogoLockup } from "@/components/logo";
-import { authEnabled, requireStaffAccess } from "@/lib/auth";
+import { authEnabled, requireStaffAccess, staffGateState } from "@/lib/auth";
 import { dateLabel, money } from "@/lib/format";
 import { type Job, priceRange } from "@/lib/jobs";
 import { type Channel, channelLabel } from "@/lib/notify";
@@ -44,7 +44,13 @@ function matchesQuery(job: Job, q: string): boolean {
  * that also promotes a Booked lead onto the dispatch board).
  */
 export default async function OfficePage(props: PageProps<"/office">) {
-  await requireStaffAccess("/office");
+  const staffEmail = await requireStaffAccess("/office");
+
+  // Null unless the board has no sign-in at all. Worth saying on the board
+  // itself: from the inside an unprotected /office looks exactly like a
+  // protected one, which is how it stays unprotected.
+  const gate = staffGateState();
+  const unprotected = gate.kind === "open" ? gate.note : null;
 
   const params = await props.searchParams;
   const q = typeof params.q === "string" ? params.q : "";
@@ -108,17 +114,35 @@ export default async function OfficePage(props: PageProps<"/office">) {
             Dispatch
           </Link>
           {authEnabled() && (
-            <form action="/auth/signout" method="post">
-              <button
-                type="submit"
-                className="text-ink-quiet text-[10.5px] leading-none font-medium tracking-[0.14em] uppercase"
-              >
-                Sign out
-              </button>
-            </form>
+            <div className="flex items-center gap-2.5">
+              {/* Whose session is open. The front desk is a shared machine,
+                  and every stage change on this board is recorded as the
+                  signed-in employee. */}
+              {staffEmail && (
+                <span className="text-ink-quiet text-[12px]">{staffEmail}</span>
+              )}
+              <form action="/auth/signout" method="post">
+                <button
+                  type="submit"
+                  className="text-ink-quiet text-[10.5px] leading-none font-medium tracking-[0.14em] uppercase"
+                >
+                  Sign out
+                </button>
+              </form>
+            </div>
           )}
         </div>
       </header>
+
+      {unprotected && (
+        <p
+          role="alert"
+          className="border-line-strong bg-olive-tint text-ink mb-4 border p-3 text-[13.5px] leading-[1.55]"
+        >
+          <strong className="font-semibold">This board is public.</strong>{" "}
+          {unprotected}
+        </p>
+      )}
 
       {notice && (
         <p
