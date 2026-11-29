@@ -4,7 +4,7 @@ import Link from "next/link";
 import { LogoLockup } from "@/components/logo";
 import { LiveRefresh } from "@/components/portal-bits";
 import { RouteMap } from "@/components/route-map";
-import { authEnabled, requireStaffAccess } from "@/lib/auth";
+import { authEnabled, requireStaffAccess, staffGateState } from "@/lib/auth";
 import { dateLabel, money } from "@/lib/format";
 import type { Job } from "@/lib/jobs";
 import { cancellationFor, invoiceOf, isLive, priceRange } from "@/lib/jobs";
@@ -196,7 +196,13 @@ function JobCard({
  * README's "deliberately not here" list says why the rest waits.
  */
 export default async function DispatchPage(props: PageProps<"/dispatch">) {
-  await requireStaffAccess("/dispatch");
+  const staffEmail = await requireStaffAccess("/dispatch");
+
+  // Null unless the board has no sign-in at all — same reasoning as the
+  // Stripe banner below: a board that cannot be trusted should say so on
+  // itself, because nothing else will.
+  const gate = staffGateState();
+  const unprotected = gate.kind === "open" ? gate.note : null;
 
   // What the last money action did, carried back in the query string. Both
   // actions redirect here rather than failing silently — an uncollected bill
@@ -241,6 +247,16 @@ export default async function DispatchPage(props: PageProps<"/dispatch">) {
   return (
     <div className="bg-ink-deep min-h-dvh px-6 py-5 max-md:px-4">
       {anyLive && <LiveRefresh />}
+
+      {unprotected && (
+        <p
+          role="alert"
+          className="border-olive-pale mb-4 border bg-[rgb(223_231_210/0.12)] p-3 text-[12.5px] leading-[1.5] text-[#f7f6f2]"
+        >
+          <strong className="font-semibold">This board is public.</strong>{" "}
+          {unprotected}
+        </p>
+      )}
 
       {/* A key that cannot work is worse than no key: every money button on
           this board is dead and nothing says so until someone presses one.
@@ -293,14 +309,22 @@ export default async function DispatchPage(props: PageProps<"/dispatch">) {
             Office
           </Link>
           {authEnabled() && (
-            <form action="/auth/signout" method="post">
-              <button
-                type="submit"
-                className="text-[10.5px] leading-none font-medium tracking-[0.14em] text-[rgb(223_231_210/0.55)] uppercase"
-              >
-                Sign out
-              </button>
-            </form>
+            <div className="flex items-center gap-2.5">
+              {/* Whose session is open — the yard shares a screen. */}
+              {staffEmail && (
+                <span className="text-[12px] text-[rgb(223_231_210/0.55)]">
+                  {staffEmail}
+                </span>
+              )}
+              <form action="/auth/signout" method="post">
+                <button
+                  type="submit"
+                  className="text-[10.5px] leading-none font-medium tracking-[0.14em] text-[rgb(223_231_210/0.55)] uppercase"
+                >
+                  Sign out
+                </button>
+              </form>
+            </div>
           )}
         </div>
       </header>

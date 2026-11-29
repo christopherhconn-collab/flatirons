@@ -18,7 +18,7 @@ the staged build order.
 | 5 | The estimator | Done |
 | 6 | Booking | Done — confirmation by SMS (Twilio) and email (Resend) when configured; still no Places or Distance Matrix |
 | 7 | Deploy | Done — Vercel + Supabase, see DEPLOY.md |
-| 8 | Customer portal | Done — magic-link auth for customers, GitHub for staff; enforced when the Supabase env is set |
+| 8 | Customer and employee portals | Done — magic-link auth for both, GitHub as a second staff route; enforced when the Supabase env is set |
 | 9 | Payments | Done — Stripe Checkout + webhook when configured; card on file at booking, charged off-session at close-out or as a late-cancellation fee; no card detail ever stored |
 | 10–11 | Dispatch board, office dashboard | Done in-house — kanban, crew assignment, status machine, pipeline, capacity, next-action; no external dispatch platform; review-request SMS automated via Twilio + daily cron when configured; map distances still approximations (needs Distance Matrix) |
 
@@ -35,7 +35,7 @@ Routes:
 | `/track` | Reference lookup into the portal |
 | `/move/[id]` | The customer's tracking portal |
 | `/quote/[id]` | A quote the office sent, with the button that accepts it |
-| `/login` | Sign-in — magic link for customers, GitHub for staff |
+| `/login` | Sign-in — magic link for customers and employees, GitHub as a second staff route; staff-worded when `next` is a staff path |
 | `/dispatch` | Staff: the dispatch board — kanban, crew assignment, status machine, routing map |
 | `/office` | Staff: the lead pipeline — search, stage chips, capacity strip, next action |
 | `/office/new` | Staff: enter a move by hand — send a quote, or book it outright |
@@ -248,10 +248,16 @@ the customer, because silence is the failure mode that costs a job.
   app runs against any Postgres. Nothing provisions one for you — point
   `DATABASE_URL` at Supabase, Neon or a local server.
 - **Authentication, unconfigured.** With no Supabase env, `/move/[id]` is
-  readable by anyone who knows a job reference, exactly as in the prototype.
+  readable by anyone who knows a job reference and `/office`, `/office/new`
+  and `/dispatch` by anyone who knows the URL, exactly as in the prototype.
   Set `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` and the
   guard turns on — in the page *and* in every action, since Server Functions
-  are reachable by direct POST.
+  are reachable by direct POST. `STAFF_EMAILS` is the employee allow-list,
+  and with it empty nobody is staff, so the boards refuse everyone. The two
+  staff boards carry a banner while they are unprotected and `/login`
+  explains the locked case; DEPLOY.md step 4 is the whole sequence. One
+  switch covers both portals — there is no gating `/office` without also
+  gating the customer tracking link.
 - **Google Places and Distance Matrix.** Addresses are free text and map
   distances are approximations. Nothing geocodes.
 - **Stripe, Resend and Twilio, unconfigured.** Each is behind its own env

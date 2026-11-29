@@ -52,5 +52,22 @@ export const config = {
   // Only where sessions matter. The marketing pages, the estimator and the
   // static assets never read one, and this hop is a network round-trip when
   // a token needs refreshing.
-  matcher: ["/move/:path*", "/login", "/auth/:path*"],
+  //
+  // The staff surfaces belong here as much as the portal does, and were
+  // missing: a Supabase access token lasts an hour, so without a refresh hop
+  // an office manager who left /office open over lunch came back to a
+  // bounce through /login — on a board that reloads itself all day. Both the
+  // bare path and its children are listed because a zero-segment `:path*`
+  // match is not something the Next docs promise, and the bare `/office` is
+  // the one that matters most.
+  matcher: [
+    "/move/:path*",
+    "/quote/:path*",
+    "/office",
+    "/office/:path*",
+    "/dispatch",
+    "/dispatch/:path*",
+    "/login",
+    "/auth/:path*",
+  ],
 };

@@ -54,3 +54,66 @@ export function safeNextPath(raw: string | null | undefined): string {
   if (!raw || !raw.startsWith("/") || raw.startsWith("//")) return "/";
   return raw;
 }
+
+/** The employee surfaces. Everything else on the site is customer-facing. */
+const STAFF_PREFIXES = ["/office", "/dispatch"] as const;
+
+/**
+ * Is this path an employee surface?
+ *
+ * Only used for wording — `/login` is one door, and an office manager sent
+ * there from `/office` should not be told to use "the same email you booked
+ * with". Authorization is `requireStaffAccess`, never this.
+ *
+ * Matches the prefix or a child of it, so `/officer` is not `/office`. The
+ * query string is cut off first because `next` carries one: the office board
+ * keeps its search and stage filter in the URL.
+ */
+export function isStaffPath(raw: string): boolean {
+  const path = raw.split(/[?#]/)[0];
+  return STAFF_PREFIXES.some((p) => path === p || path.startsWith(`${p}/`));
+}
+
+/**
+ * The state of the employee gate, which has three cases and not two — the
+ * middle one is the whole reason this exists.
+ *
+ *   open    Auth is unconfigured, so `requireStaffAccess` returns early and
+ *           /office is readable by anyone who knows the URL. The prototype
+ *           default, and invisible from inside: the board looks the same
+ *           signed in as it does to a stranger.
+ *   locked  Auth is on but STAFF_EMAILS is empty, so nobody is staff and
+ *           every employee gets a bare 404. Unset deliberately does not mean
+ *           everyone (see `parseStaffEmails`), which is the safe reading and
+ *           also an easy way to lock the office out of its own board.
+ *   ready   Auth is on and somebody is on the list.
+ *
+ * Pure so both the staff pages and /login can render the same sentence.
+ */
+export type StaffGate =
+  | { kind: "open"; note: string }
+  | { kind: "locked"; note: string }
+  | { kind: "ready" };
+
+export function staffGate(authOn: boolean, staffCount: number): StaffGate {
+  if (!authOn) {
+    return {
+      kind: "open",
+      note:
+        "This board has no sign-in. Anyone who knows the address can open it " +
+        "and read every customer's name, phone number and address. Set " +
+        "NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY and " +
+        "STAFF_EMAILS, then redeploy.",
+    };
+  }
+  if (staffCount === 0) {
+    return {
+      kind: "locked",
+      note:
+        "Staff sign-in is switched on but STAFF_EMAILS is empty, so no one " +
+        "is staff and the office board refuses everybody. Add the employees' " +
+        "addresses to STAFF_EMAILS and redeploy.",
+    };
+  }
+  return { kind: "ready" };
+}
